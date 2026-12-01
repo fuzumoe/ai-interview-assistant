@@ -11,7 +11,10 @@ def test_loads_api_key_from_dotenv(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    (tmp_path / ".env").write_text("OPENAI_API_KEY=dotenv-key\n", encoding="utf-8")
+    (tmp_path / ".env").write_text(
+        "OPENAI_API_KEY=dotenv-key\nUNRELATED_SETTING=ignored\n",
+        encoding="utf-8",
+    )
 
     settings: Settings = Settings()
 
