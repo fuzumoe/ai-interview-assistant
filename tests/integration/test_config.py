@@ -13,7 +13,7 @@ def test_loads_api_key_from_dotenv(
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     (tmp_path / ".env").write_text("OPENAI_API_KEY=dotenv-key\n", encoding="utf-8")
 
-    settings = Settings()
+    settings: Settings = Settings()
 
     assert settings.openai_api_key.get_secret_value() == "dotenv-key"
     assert "dotenv-key" not in repr(settings)
@@ -26,7 +26,8 @@ def test_environment_overrides_dotenv(
     (tmp_path / ".env").write_text("OPENAI_API_KEY=dotenv-key\n", encoding="utf-8")
     monkeypatch.setenv("OPENAI_API_KEY", "environment-key")
 
-    assert Settings().openai_api_key.get_secret_value() == "environment-key"
+    settings = Settings()
+    assert settings.openai_api_key.get_secret_value() == "environment-key"
 
 
 @pytest.mark.parametrize("value", [None, ""])
