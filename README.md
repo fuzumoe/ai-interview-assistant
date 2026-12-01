@@ -36,7 +36,7 @@ uv run pre-commit install
 uv run pre-commit run --all-files
 ```
 
-All hooks use the project's local `uv` environment; no hook repository is cloned. Pytest runs on every commit and can also be run separately with `uv run pytest`.
+All hooks use the project's local `uv` environment; no hook repository is cloned. Pytest runs on every commit and can also be run separately with `uv run pytest`. Run a subset with `uv run pytest tests/unit` or `uv run pytest tests/integration`.
 
 ## Project structure
 
@@ -46,7 +46,7 @@ All hooks use the project's local `uv` environment; no hook repository is cloned
 - `schemas/`: interview data models.
 - `services/`: planned interview, model integration, and security services.
 - `evaluations/`: planned evaluation scripts and test cases.
-- `tests/`: pytest configuration and directories mirroring the project packages.
+- `tests/`: shared pytest fixtures and separate `unit/` and `integration/` directories mirroring the project packages.
 - `reports/`: evaluation results placeholder.
 - `pyproject.toml` and `uv.lock`: dependencies and locked versions.
 

@@ -59,7 +59,8 @@ outputs/
 .ipynb_checkpoints/
 
 # IDE / editor
-.vscode/
+.vscode/*
+!.vscode/settings.json
 .idea/
 *.swp
 *.swo
@@ -67,6 +68,3 @@ outputs/
 # OS files
 .DS_Store
 Thumbs.db
-
-# Project-local notes
-PROJECT_CHECKLIST.md

@@ -106,10 +106,16 @@ ai-interview-assistant/
 └── tests/
     ├── __init__.py
     ├── conftest.py
-    ├── evaluations/
-    ├── prompts/
-    ├── schemas/
-    └── services/
+    ├── unit/
+    │   ├── evaluations/
+    │   ├── prompts/
+    │   ├── schemas/
+    │   └── services/
+    └── integration/
+        ├── evaluations/
+        ├── prompts/
+        ├── schemas/
+        └── services/
 ```
 
 `uv` manages `.venv/` locally. Keep dependencies in `pyproject.toml` and `uv.lock`; no separate `requirements.txt` is needed for the agreed workflow. Document research in `docs/RESEARCH.md` and experiment results in `README.md`.
