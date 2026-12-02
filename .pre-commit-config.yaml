@@ -54,7 +54,9 @@ repos:
         pass_filenames: false
       - id: pytest
         name: pytest
-        entry: uv run pytest
+        entry: >-
+          sh -c 'git ls-files -z -- ":(glob)**/test_*.py" ":(glob)**/*_test.py" |
+          xargs -0 sh -c '"'"'if [ "$#" -eq 0 ]; then echo "No tracked test files" >&2; exit 1; fi; exec uv run pytest "$@"'"'"' sh'
         language: system
         pass_filenames: false
         always_run: true
