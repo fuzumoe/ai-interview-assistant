@@ -12,3 +12,4 @@ class Settings(BaseSettings):
     openai_api_key: SecretStr = Field(min_length=1)
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     openrouter_model: str = Field(min_length=1)
+    openrouter_judger_model: str | None = Field(default=None, min_length=1)

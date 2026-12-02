@@ -48,7 +48,9 @@ repos:
         types: [python]
       - id: mypy
         name: mypy
-        entry: uv run mypy
+        entry: >-
+          sh -c 'git ls-files -z -- ":(glob)**/*.py" |
+          xargs -0 sh -c '"'"'if [ "$#" -eq 0 ]; then echo "No tracked Python files" >&2; exit 1; fi; exec uv run mypy "$@"'"'"' sh'
         language: system
         types: [python]
         pass_filenames: false

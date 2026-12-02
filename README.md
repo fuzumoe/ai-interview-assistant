@@ -22,12 +22,9 @@ cp .env.example .env
 
 Keep `.env` private and do not commit it. `Settings` in `config.py` loads the required non-empty `OPENAI_API_KEY` from `.env` or the environment; an environment variable takes precedence. Instantiate `Settings()` when configuration is needed and use `settings.openai_api_key.get_secret_value()` to pass the key to a client.
 
-The application and evaluation entry points are placeholders. Once implemented, the intended commands are:
+The Streamlit entry point is still a placeholder. The interview services can be used without Streamlit or DeepEval. Configure `OPENROUTER_MODEL` with an approved model available to your account. Questions and feedback require native structured-output support; the service will not silently change the model or retry with a different response format. Final summaries are plain text. Supply completed question/answer/feedback records as history; the service assigns the conversation roles.
 
-```bash
-uv run streamlit run app.py
-uv run python -m evaluations.evaluate
-```
+Only the separate evaluation runner requires `OPENROUTER_JUDGER_MODEL`. Use `uv run python -m evaluations.evaluate --help` to inspect the options without making paid requests. To verify the interview services offline, run `uv run pytest tests/integration/services`.
 
 To install the project's Git hooks and run the checks:
 
@@ -36,7 +33,7 @@ uv run pre-commit install
 uv run pre-commit run --all-files
 ```
 
-All hooks use the project's local `uv` environment; no hook repository is cloned. Pytest runs on every commit and can also be run separately with `uv run pytest`. Run a subset with `uv run pytest tests/unit` or `uv run pytest tests/integration`.
+All hooks use the project's local `uv` environment; no hook repository is cloned. The commit hook runs Git-tracked and staged test files; it excludes untracked tests so they cannot depend on unstaged code hidden by pre-commit. Run `uv run pytest` to include untracked tests in the working tree, or run a subset with `uv run pytest tests/unit` or `uv run pytest tests/integration`.
 
 ## Project structure
 
@@ -44,7 +41,7 @@ All hooks use the project's local `uv` environment; no hook repository is cloned
 - `docs/`: research and prompt engineering documentation.
 - `prompts/`: interview prompt templates, construction, and defensive prompting.
 - `schemas/`: interview data models.
-- `services/`: planned interview, model integration, and security services.
+- `services/`: interview orchestration, guarded input handling, and OpenRouter requests.
 - `evaluations/`: planned evaluation scripts and test cases.
 - `tests/`: shared pytest fixtures and separate `unit/` and `integration/` directories mirroring the project packages.
 - `reports/`: evaluation results placeholder.
