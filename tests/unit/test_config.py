@@ -4,26 +4,48 @@ from pydantic import SecretStr, ValidationError
 from config import Settings
 
 
-def test_settings_stores_api_key_as_a_secret(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    settings = Settings(_env_file=None, openai_api_key="unit-test-key")
+@pytest.fixture
+def settings_values(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    for name in ("OPENAI_API_KEY", "OPENROUTER_BASE_URL", "OPENROUTER_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+    return {
+        "openai_api_key": "unit-test-key",
+        "openrouter_base_url": "https://example.test/api",
+        "openrouter_model": "test/model",
+    }
+
+
+def test_settings_stores_api_key_as_a_secret(settings_values: dict[str, str]) -> None:
+    settings = Settings.model_validate({**settings_values, "_env_file": None})
 
     assert isinstance(settings.openai_api_key, SecretStr)
     assert settings.openai_api_key.get_secret_value() == "unit-test-key"
     assert "unit-test-key" not in repr(settings)
+    assert settings.openrouter_base_url == "https://example.test/api"
+    assert settings.openrouter_model == "test/model"
 
 
-@pytest.mark.parametrize("api_key", [None, ""])
-def test_settings_rejects_missing_or_empty_api_key(
-    api_key: str | None,
-    monkeypatch: pytest.MonkeyPatch,
+def test_settings_uses_default_openrouter_base_url(
+    settings_values: dict[str, str],
 ) -> None:
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    del settings_values["openrouter_base_url"]
 
-    with pytest.raises(ValidationError):
-        if api_key is None:
-            Settings(_env_file=None)
-        else:
-            Settings(_env_file=None, openai_api_key=api_key)
+    settings = Settings.model_validate({**settings_values, "_env_file": None})
+
+    assert settings.openrouter_base_url == "https://openrouter.ai/api/v1"
+
+
+@pytest.mark.parametrize("field", ["openai_api_key", "openrouter_model"])
+@pytest.mark.parametrize("value", [None, ""])
+def test_settings_rejects_missing_or_empty_required_fields(
+    field: str, value: str | None, settings_values: dict[str, str]
+) -> None:
+    if value is None:
+        del settings_values[field]
+    else:
+        settings_values[field] = value
+
+    with pytest.raises(ValidationError) as exc_info:
+        Settings.model_validate({**settings_values, "_env_file": None})
+
+    assert any(error["loc"] == (field,) for error in exc_info.value.errors())
