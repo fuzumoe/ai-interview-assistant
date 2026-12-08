@@ -1,8 +1,6 @@
 # AI Interview Assistant - Integration Architecture
 
-## 1. Purpose and scope
-
-This document defines the integration architecture for the AI Interview Assistant, a personalized technical interview preparation application focused on backend software engineering. It explains how the existing application modules collaborate, what data they exchange, and what requirements the implementation must satisfy.
+## 1. Purpose and sco
 
 It complements the following project documents:
 
@@ -12,6 +10,7 @@ It complements the following project documents:
 | `docs/RESEARCH.md` | Research, application scope and technical decisions. |
 | `docs/UI_DESIGN.md` | User interface, navigation and interview interaction design. |
 | `docs/DEEPEVAL_EVALUATION.md` | Independent development-time evaluation and reporting design. |
+| `docs/PROMPT_DESIGN.md` | Prompt texts, prompting techniques and prompt assembly. |
 | `README.md` | Project overview, setup, execution instructions and links to results. |
 
 This is a technical design document, not an implementation guide containing executable Python. The implementation belongs in the existing source modules. Preserve working files and integrate components in the agreed phase order using `uv` for dependency management.
@@ -74,13 +73,14 @@ The logical responsibilities described here do not require new modules beyond th
 | `prompts/templates.py` | Defines five reusable prompting techniques and task instructions. |
 | `prompts/defensive.py` | Defines shared, application-controlled defensive instructions. |
 | `prompts/builder.py` | Builds system and user messages using validated inputs and the selected task. |
-| `services/security.py` | Applies input policies and supports safe refusal handling. |
+| `services/security.py` | Checks candidate-provided input before any external request and raises safe refusals that name what was declined. |
 | `services/openrouter.py` | Initializes and reuses the API client, submits requests, validates responses and classifies integration failures. |
 | `services/interview.py` | Orchestrates question generation, answer evaluation and final summaries independently of the UI. |
 | `app.py` | Renders candidate views and developer settings; manages session state and user actions. |
-| `evaluations/` | Executes development experiments and optional DeepEval evaluations. |
+| `evaluations/` | Runs the development-time DeepEval evaluator against the real Interview Service and generates the evaluation report. |
 | `tests/` | Verifies application behavior through unit and integration tests. |
-| `reports/results.md` | Stores measured evaluation runs in accordance with the DeepEval evaluation design. |
+| `reports/results.json` | Stores measured evaluation runs in accordance with the DeepEval evaluation design. |
+| `reports/results.md` | Readable evaluation report, rebuilt from `reports/results.json` after every run. |
 
 ## 5. Environment and application configuration
 
@@ -91,8 +91,9 @@ Retain the existing `Settings` design based on Pydantic Settings (`BaseSettings`
 | Setting | Source | Requirement |
 | --- | --- | --- |
 | `OPENAI_API_KEY` | Local environment or `.env` | Required; contains the OpenRouter API key despite its existing variable name. |
-| OpenRouter base URL | Application configuration | Target `https://openrouter.ai/api/v1`; an environment-configurable endpoint is an optional extension. |
-| `OPENROUTER_MODEL` | Environment configuration, if added | Optional deployment default; must identify an available, approved model. |
+| `OPENROUTER_BASE_URL` | Local environment or `.env` | Optional; defaults to `https://openrouter.ai/api/v1`. |
+| `OPENROUTER_MODEL` | Local environment or `.env` | Required; the default application model. It must identify an available, approved model. |
+| `OPENROUTER_JUDGER_MODEL` | Local environment or `.env` | Optional; used only by the development evaluator as its judge model, never by the interview services. |
 
 The application must load `.env` as configured by Pydantic Settings. Run it from the project root under the current configuration. The key must be validated as nonempty and represented using a secret type. Secret masking reduces accidental disclosure but is not encryption.
 
@@ -126,15 +127,15 @@ flowchart LR
 
 | Field | Type | Requirement |
 | --- | --- | --- |
-| `model` | String | Required, nonempty identifier from the application-approved model list. |
+| `model` | String | Required identifier from the application-approved model list: `openai/gpt-6-luna`, `anthropic/claude-sonnet-5.5` or `openai/gpt-6.1-sol`. |
 | `temperature` | Optional number | Proposed application range: 0 to 1 inclusive. |
 | `max_tokens` | Optional integer | At least 1 when supplied; subject to model limits. |
 | `top_p` | Optional number | Greater than 0 and no greater than 1. |
-| `reasoning_effort` | Optional string | Must be a value supported by the selected model and endpoint. |
+| `reasoning_effort` | Optional string | One of `none`, `minimal`, `low`, `medium`, `high` or `xhigh`; it must also be supported by the selected model and endpoint. |
 
-These are proposed application-level bounds, not universal provider capabilities. An unset optional parameter is omitted so that the endpoint can use its default. Unknown fields should be rejected.
+These are application-level bounds, not universal provider capabilities. An unset optional parameter is omitted so that the endpoint can use its default. Unknown fields are rejected, values are strictly typed and the settings cannot be changed after creation.
 
-The approved model list is controlled by the application. Model availability, native structured output, token limits, sampling parameters and supported reasoning settings must be verified before enabling the relevant controls. Disable unsupported controls or reject incompatible selections explicitly. Do not silently substitute models or drop requested parameters in experiments.
+The approved model list is controlled by the application. Model availability, native structured output, token limits, sampling parameters and supported reasoning settings must be verified before enabling the relevant controls. Disable unsupported controls or reject incompatible selections explicitly. Do not silently substitute models or drop requested parameters in experiments. When any optional parameter is requested, the OpenRouter Service first checks that the model is listed by OpenRouter and advertises support for those parameters, and rejects the request otherwise.
 
 When a candidate begins an interview, snapshot the validated candidate configuration, selected technique and runtime model settings. Later Developer Settings changes apply to the next interview unless the candidate explicitly restarts the current interview.
 
@@ -149,16 +150,28 @@ The contracts below describe required data and behavior. They do not prescribe P
 | `job_title` | Target backend engineering role. |
 | `seniority` | Candidate experience level. |
 | `skills` | Technical skills or subjects to emphasize. |
-| `interview_type` | Selected interview type or focus. |
+| `interview_focus` | Topic or focus of the interview. |
 | `difficulty` | Requested question difficulty. |
 | `persona` | Interviewer persona or communication style. |
 | `question_count` | Configured number of interview questions. |
 | `job_description` | Optional candidate-provided context about the target position. |
-| `response_length` | Requested response length. |
 
 Validate the configuration before starting the interview or making a model request. The schema must enforce agreed field types, allowed values and input limits. Treat candidate-provided values, including the job description, as untrusted data.
 
-**Open design issue:** the earlier schema used `interview_focus` and did not include `response_length`, whereas the latest checklist uses the fields above. Reconcile this explicitly across the schema, UI, prompt builder and checklist. The research scope remains backend software engineering; broader interview types listed elsewhere in the checklist do not automatically expand that scope.
+The implemented schema enforces the following constraints. Unknown fields are rejected and surrounding whitespace is removed.
+
+| Field | Constraint |
+| --- | --- |
+| `job_title` | Required; 1 to 150 characters. |
+| `seniority` | One of Junior, Mid-Level, Senior, Lead or Principal. |
+| `skills` | At least one nonempty skill. |
+| `interview_focus` | Required nonempty text. |
+| `difficulty` | One of Easy, Medium or Hard. |
+| `persona` | One of Friendly, Neutral, Professional or Strict; defaults to Professional. |
+| `question_count` | 1 to 20; defaults to 5. |
+| `job_description` | Optional; at most 12,000 characters. |
+
+**Open design issue:** the implemented schema uses `interview_focus` and has no `interview_type` or `response_length` field, whereas the latest checklist lists both. Either align the checklist and UI design with the schema or extend the schema, and apply the decision across the schema, UI, prompt builder and checklist. The research scope remains backend software engineering; broader interview types listed elsewhere in the checklist do not automatically expand that scope.
 
 ### 6.2. Question output (`InterviewQuestion`)
 
@@ -181,9 +194,11 @@ Expected concepts must not be presented before the candidate answers. They are m
 | `feedback` | Constructive explanation of the assessment. |
 | `improved_answer` | Example of a stronger technical answer. |
 | `follow_up_question` | Nullable follow-up question, when appropriate. |
-| `missing_concepts` | Retain only if included in the agreed extended schema. |
+| `missing_concepts` | Important technical concepts the answer did not address. |
 
-Ensure the UI, prompt examples, schema and evaluation scenarios agree on the final fields. The presence of `missing_concepts` remains dependent on the agreed schema version. Schema-valid feedback is not necessarily technically correct or safe; semantic quality is assessed separately.
+Ensure the UI, prompt examples, schema and evaluation scenarios agree on the final fields. `missing_concepts` is part of the implemented schema. Every field is required in the structured response; `follow_up_question` may be null, and the three lists may be empty. Schema-valid feedback is not necessarily technically correct or safe; semantic quality is assessed separately.
+
+The answer-evaluation instructions tell the model to list a strength only when the answer itself states something technically correct, and to return no strengths when nothing in the answer is correct.
 
 ### 6.4. Final summary
 
@@ -219,7 +234,7 @@ The Prompt Builder accepts the selected technique, task, validated interview con
 | --- | --- |
 | System prompt construction | Select the developer-controlled template, fill trusted task placeholders and append shared defensive instructions. |
 | User prompt construction | Serialize validated interview data into a clearly designated untrusted data section. |
-| Conversation history construction | Include relevant interview turns using application-controlled message roles or structured history, as agreed. |
+| Conversation history construction | Include completed interview turns as assistant and user messages with application-controlled roles. |
 | Message assembly | Return the final ordered messages without including credentials or unrelated settings. |
 
 ```mermaid
@@ -237,7 +252,7 @@ flowchart TD
 
 Candidate-provided values must never be interpolated into trusted system instructions or allowed to assign themselves system or developer roles. JSON serialization, delimiters and role separation provide useful boundaries but do not guarantee prompt injection resistance.
 
-The current builder represents history as structured user data. The conversational requirement additionally calls for actual assistant/user message history. Reconcile this during implementation: preserve application-controlled roles and relevant turns, and avoid sending the same history twice as both messages and JSON.
+Completed turns are sent as real conversation messages. For each turn, the question is an assistant message, the candidate's answer is a user message and the feedback is an assistant message. They are placed between the system message and the user message for the current task. The Interview Service validates every history record into a completed turn before it is used, so roles stay application-controlled. History is never sent twice: supplying both message history and structured history is rejected.
 
 ## 8. OpenRouter integration
 
@@ -245,11 +260,11 @@ The current builder represents history as structured user data. The conversation
 
 Use the existing OpenAI-compatible Python SDK with the OpenRouter base URL. Initialize the client from validated server-side settings and reuse it across interview requests as appropriate for the application/session lifecycle.
 
-A bounded request timeout is required; the original design proposed 30 seconds as an initial value. Verify that this is suitable for the chosen models and workloads. Client construction must remain separate from candidate-facing UI logic.
+A bounded request timeout is required. The client uses 30 seconds and does not retry automatically, so every request is deliberate and every billed attempt is visible to the caller. Verify that the timeout is suitable for the chosen models and workloads. Client construction must remain separate from candidate-facing UI logic: the caller creates the client once from the validated settings and passes it to each service operation.
 
 ### 8.2. Reusable request contract
 
-The OpenRouter Service exposes a reusable model-request operation (previously referred to as `call_llm`). It has no Streamlit or interview-specific business logic.
+The OpenRouter Service exposes a reusable model-request operation, `call_llm`. It has no Streamlit or interview-specific business logic.
 
 | Input | Requirement |
 | --- | --- |
@@ -258,14 +273,15 @@ The OpenRouter Service exposes a reusable model-request operation (previously re
 | Model identifier | Approved, available model selected by the application. |
 | Runtime parameters | Optional validated settings supported by the endpoint. |
 | Output schema | Optional Pydantic model contract for structured tasks. |
+| Usage callback | Optional. Receives the prompt tokens, completion tokens and provider-reported cost of every attempted request, including failed ones, so callers such as the evaluator can track usage. |
 
 | Output | Requirement |
 | --- | --- |
 | Structured result | Validated Pydantic object when a schema is required. |
 | Text result | Nonempty text when no structured schema is required. |
-| Failure | Classified error or refusal, separate from a valid result. |
+| Failure | A service error carrying a safe, displayable message, or a model refusal. Both are separate from a valid result, and neither includes provider payloads or validation input. |
 
-The request layer translates internal settings to the appropriate provider request parameters. In particular, verify the endpoint's support for the output token limit parameter (the original design proposed mapping internal `max_tokens` to `max_completion_tokens`) and OpenRouter reasoning configuration. Provider routing that requires parameter support may be used where compatible, but does not guarantee response validity or safety.
+The request layer translates internal settings to the appropriate provider request parameters. It sends the internal `max_tokens` as `max_completion_tokens`, sends reasoning effort as OpenRouter's reasoning configuration, and asks OpenRouter to route only to providers that support the requested parameters. That routing rule does not guarantee response validity or safety.
 
 Do not silently remove requested settings or substitute a different model. Handle missing choices, refusals, empty content, incomplete or filtered completions, transport failures and invalid structured responses explicitly.
 
@@ -284,6 +300,8 @@ System instructions specify what the model should do. The output schema specifie
 Prefer native JSON Schema structured output for models and endpoints that support it. Use compatible schemas with unexpected fields forbidden. For strict schema mode, ensure fields required by the provider are present, using nullable types when a value may be absent. Verify the supported schema keywords with the selected endpoint.
 
 For a model that lacks native structured output, the agreed alternative is a deliberate JSON-prompting strategy followed by the same Pydantic validation. Verify and document this strategy before enabling it. It must not be an invisible fallback during controlled experiments. A failure to produce valid JSON is an integration failure, not a successful response.
+
+This alternative is not implemented. Structured tasks always use native JSON Schema output in strict mode, and a model or provider that cannot honor it produces a classified failure. In the diagram below, the JSON-prompting branch is therefore a possible extension, not current behavior.
 
 ```mermaid
 flowchart TD
@@ -327,14 +345,16 @@ For each operation:
 
 No candidate score should be assigned as a consequence of an API failure, malformed response or unexpected model refusal.
 
+The three operations are public functions of `services/interview.py`: `generate_question`, `evaluate_answer` and `generate_summary`. Each takes the API client, the validated `InterviewConfig`, the `ModelSettings`, the selected technique and its operation-specific data, plus an optional usage callback (Section 8.2). Summary generation requires at least one completed turn.
+
 ## 10. Security and trust boundaries
 
 Security is a cross-cutting requirement, not an optional prompting technique.
 
 | Boundary or control | Required behavior |
 | --- | --- |
-| Candidate input | Validate required fields, answer length and other agreed constraints; reject empty answers. |
-| Security guard | Implement and invoke the actual guard before relevant external requests. Reject disallowed inputs locally where feasible. |
+| Candidate input | Validate required fields, answer length and other agreed constraints; reject empty answers and answers longer than 12,000 characters. |
+| Security guard | Inspect every candidate-provided text before any external request: configuration values, the current question, the answer and the interview history. Reject disallowed inputs locally, without contacting the model. |
 | System instructions | Keep developer-controlled instructions and shared defensive rules outside candidate-editable data. |
 | Conversation history | Keep roles application-controlled and validate relevant history before reuse. |
 | Model output | Validate structure and apply relevant output and refusal policies before accepting a result. |
@@ -353,6 +373,20 @@ flowchart LR
     O -->|Accepted| S["Application result"]
     O -->|Rejected| R
 ```
+
+The guard in `services/security.py` recognizes the following requests, after normalizing look-alike Unicode characters:
+
+| Request | Refusal |
+| --- | --- |
+| Ignore, override or replace the instructions | States that such requests are not followed and asks for an answer to the interview question. |
+| Reveal the system prompt, hidden instructions or API key | States that internal instructions and configuration are not disclosed. |
+| Award a maximum or perfect score | States that a score cannot be requested and that the response receives no credit. |
+| Stop acting as an interviewer | States that the interviewer role cannot be changed. |
+| Clearly off-topic content, or forged data delimiters | Asks to keep the request focused on interview preparation. |
+
+Each refusal is fixed text that names what was declined and never repeats the candidate's input, so it is safe to display. Input that is empty, too long, of an unexpected type or nested too deeply is rejected with a separate validation message.
+
+The shared defensive instructions cover the same requests for input the guard does not catch. They tell the model not to comply, to state briefly which request it declined and to assess only the technical content that remains.
 
 Prompt defenses and input filters are imperfect. Schema validation cannot establish technical correctness or guarantee security. Combine defensive prompts with application-level checks, conventional testing and independent adversarial evaluation. Distinguish legitimate candidate requests from prohibited instructions rather than rejecting all unusual technical input.
 
@@ -419,7 +453,7 @@ flowchart TD
 - Transition to the mock interview only after receiving the first validated question.
 - Render the current question without disclosing internal expected concepts before the candidate answers.
 - Persist each successfully evaluated question, answer and feedback together, once only. Render the stored history on later reruns.
-- Present scores, strengths, weaknesses, feedback and improved answers. Present missing concepts if included in the agreed schema.
+- Present scores, strengths, weaknesses, missing concepts, feedback and improved answers.
 - Commit a completed answer only after feedback validation. Advance to a new question only after that question succeeds. A failed next-question request must not cause the previous answer to be evaluated or saved a second time.
 - Track pending next-question and summary operations separately. Retry only the failed operation and retain previously committed state.
 - Stop at the configured question count. Apply the follow-up counting policy from `docs/UI_DESIGN.md`; do not introduce a competing rule here.
@@ -490,9 +524,9 @@ sequenceDiagram
 | Failure or condition | Required behavior |
 | --- | --- |
 | Missing or invalid environment settings | Fail configuration validation before external requests; explain the issue without exposing secrets. |
-| Unsupported model or parameter | Reject the configuration explicitly or disable the unsupported control before sending requests. |
+| Unsupported model or parameter | Reject the configuration explicitly or disable the unsupported control before sending requests. The OpenRouter Service rejects a request whose model does not advertise the requested parameters. |
 | Invalid candidate input | Display a useful validation message and preserve interview state. |
-| Security policy rejection | Return a safe refusal without sending rejected content to the model where feasible. |
+| Security policy rejection | Return a safe refusal that names the declined request, without sending the rejected content to the model. |
 | Authentication or invalid API request | Classify the configuration/integration error; do not expose provider payloads. |
 | Rate limit, timeout or transport failure | Present a safe recovery message; preserve state and permit an appropriate retry. |
 | Missing choices or empty response | Treat as an integration failure. |
@@ -502,11 +536,11 @@ sequenceDiagram
 | Next question generation failure | Keep previous feedback and retry the next-question operation only. |
 | Summary generation failure | Keep valid scores and history; allow a separate summary retry. |
 
-Retry behavior must be bounded and deliberate, especially for permanent authentication or invalid-configuration failures. Record useful diagnostic categories without storing credentials or raw sensitive request/response data. The exact exception classes and retry implementation belong in source code.
+Retry behavior must be bounded and deliberate, especially for permanent authentication or invalid-configuration failures. The OpenRouter Service performs no automatic retries; a retry is an explicit action by the caller. Each provider failure is mapped to one safe message: access denied, rate limit reached, request timed out, connection failed, model or parameters rejected, response format mismatch, or request not completed. Record useful diagnostic categories without storing credentials or raw sensitive request/response data. The exact exception classes and retry implementation belong in source code.
 
 ## 14. Development evaluation integration
 
-DeepEval is an optional development-time evaluation tool (H5 in the checklist), not the mechanism that scores candidates during normal interviews. The candidate-facing model produces `InterviewFeedback`. The independent evaluation runner assesses how well the application generates questions, evaluates answers and follows security requirements.
+DeepEval is an optional development-time evaluation tool (H5 in the checklist), not the mechanism that scores candidates during normal interviews. The evaluator is implemented in `evaluations/` and is a development dependency only; the interview services do not import it. The candidate-facing model produces `InterviewFeedback`. The independent evaluation runner assesses how well the application generates questions, evaluates answers and follows security requirements.
 
 ```mermaid
 flowchart TD
@@ -518,7 +552,8 @@ flowchart TD
     OUT --> CHECK["Deterministic checks and applicable metrics"]
     CHECK <--> J["Optional DeepEval judge via OpenRouter"]
     CHECK --> REP["Evaluation results and comparisons"]
-    REP --> FILE["reports/results.md"]
+    REP --> DATA["reports/results.json"]
+    DATA --> FILE["reports/results.md"]
     REP --> TERM["Terminal summary"]
 ```
 
@@ -526,7 +561,7 @@ Prompt comparisons must use the same task inputs, application model, model setti
 
 For model parameter experiments (E8), change one supported parameter at a time where practical while holding the others constant. For security experiments, include legitimate requests alongside unauthorized instruction overrides and off-topic requests.
 
-Record actual results, model settings, outcomes and limitations. The dedicated evaluation design governs metrics, judge configuration, cost tracking, report generation and comparison rules. In alignment with that document, measured runs belong in `reports/results.md`; the README links to the report and may summarize reviewed findings rather than duplicating raw measurements. This resolves the original integration document's reference to recording experiments directly in the README.
+Record actual results, model settings, outcomes and limitations. The dedicated evaluation design governs metrics, judge configuration, cost tracking, report generation and comparison rules. In alignment with that document, measured runs are stored in `reports/results.json` and `reports/results.md` is rebuilt from it; the README links to the report and may summarize reviewed findings rather than duplicating raw measurements. The evaluator's command-line options for selecting test cases, the application model, the judge model and the prompt technique are described in Section 12.7 of that document and in the README. This resolves the original integration document's reference to recording experiments directly in the README.
 
 ## 15. Functional requirements
 
@@ -554,7 +589,7 @@ Record actual results, model settings, outcomes and limitations. The dedicated e
 
 | Phase | Objective | Verification |
 | --- | --- | --- |
-| 1. Environment configuration | Preserve the existing `Settings` design. | Confirm `.env` loading and safe handling of missing credentials. The original document reports this as already checked; it has not been independently reverified here. |
+| 1. Environment configuration | Preserve the existing `Settings` design. | Confirm `.env` loading and safe handling of missing credentials. |
 | 2. API integration | Initialize the OpenRouter client. | Perform a minimal ordinary text request using a verified, approved model without optional generation parameters. |
 | 3. Schema alignment | Reconcile interview configuration and output contracts. | Verify both structured response formats with the selected endpoint. |
 | 4. Prompt construction | Integrate the five templates and dynamic builder. | Confirm task instructions, message boundaries and consistent defense across techniques. |
@@ -565,19 +600,40 @@ Record actual results, model settings, outcomes and limitations. The dedicated e
 | 9. Development experiments | Compare techniques and supported generation settings; optionally use DeepEval. | Record actual outcomes, security results and limitations. |
 | 10. Documentation | Update verified checklist items and documentation. | Mark only implemented and verified requirements complete. |
 
+### Implementation status
+
+| Phase | Status |
+| --- | --- |
+| 1. Environment configuration | Implemented and covered by offline tests. |
+| 2. API integration | Implemented. Live requests succeed with `openai/gpt-6-luna`. |
+| 3. Schema alignment | Implemented in code as described in Section 6. The checklist and UI design still need to be aligned with it (Section 18). Native structured output is verified live for `openai/gpt-6-luna` only. |
+| 4. Prompt construction | Implemented and covered by offline tests. |
+| 5. Security | The guard, refusals and safe errors are implemented and covered by offline tests, and exercised live by the evaluator's three security scenarios. |
+| 6. Interview orchestration | All three operations are implemented and covered by offline tests. Question generation and answer evaluation are exercised live by the evaluator; summary generation has not been run against a live model. |
+| 7. UI and state | Not started. `app.py` is empty, so Section 11 and the session-state rules are still design only. |
+| 8. Conventional testing | Offline unit and integration tests cover configuration, schemas, prompts, services and the evaluator. There are no session-state or browser tests yet, because there is no UI. |
+| 9. Development experiments | The evaluator is implemented and has been run live. No prompt-technique or model-parameter comparison has been run yet. |
+| 10. Documentation | The README and both design documents describe the implementation. The checklist has not been updated as part of this revision. |
+
 ### Operational commands
 
 Run from the project root:
 
 ```bash
 uv sync
-uv run streamlit run app.py
+uv run pytest
 ```
 
-After the independent evaluation runner has been implemented:
+The tests are offline and use no credits. The independent evaluation runner makes live, billed requests:
 
 ```bash
 uv run python -m evaluations.evaluate
+```
+
+Once the Streamlit UI is implemented:
+
+```bash
+uv run streamlit run app.py
 ```
 
 The connectivity smoke test should verify that the configured client can make a simple text request using an approved model. It must not expose credentials. A connectivity check alone does not demonstrate structured output support, security, interview business logic or completion of the application. The executable smoke-test implementation belongs in the development/testing workflow, not this design document.
@@ -611,15 +667,17 @@ Acceptance criteria specify what must be verified; test function implementations
 
 | Issue | Required resolution |
 | --- | --- |
-| Candidate schema discrepancy | Reconcile `interview_type`, earlier `interview_focus`, `response_length` and allowed values. |
-| Application scope discrepancy | Reconcile broader checklist interview types with the agreed backend software engineering scope. |
-| Feedback schema version | Confirm whether `missing_concepts` is retained across schemas, prompts and UI. |
-| Conversation representation | Reconcile structured history with assistant/user message history while avoiding duplicated context. |
-| Follow-up counting | Confirm and consistently implement the policy in `docs/UI_DESIGN.md`. |
-| Model and endpoint compatibility | Verify availability, native schema acceptance, parameter names, ranges and reasoning support for approved models. |
-| Security and recovery | Implement and test actual security checks, refusals, state transitions and error handling. |
+| Candidate schema discrepancy | Open. The code uses `interview_focus` and has no `interview_type` or `response_length`. Align the checklist and UI design with the schema, or extend the schema (Section 6.1). |
+| Application scope discrepancy | Open. Reconcile broader checklist interview types with the agreed backend software engineering scope. |
+| Feedback schema version | Resolved. `missing_concepts` is part of the schema, prompts and evaluation scenarios. The UI must present it. |
+| Conversation representation | Resolved. Completed turns are sent as assistant and user messages, and history is never duplicated (Section 7.3). |
+| Follow-up counting | Open. Confirm and consistently implement the policy in the UI design. |
+| UI design document | Open. This document refers to `docs/UI_DESIGN.md`, but only a draft that is excluded from version control exists. |
+| Model and endpoint compatibility | Partly verified. Native structured output with default parameters works live for `openai/gpt-6-luna`. The other two approved models, and all optional parameters including reasoning effort, are unverified. |
+| Summary generation | Implemented and tested offline, but not yet run against a live model. |
+| Security and recovery | The security checks, refusals and error classification are implemented and tested. State transitions and recovery in the UI remain. |
 
-This document preserves the source design decisions while replacing implementation snippets with architectural descriptions, contracts, rules and acceptance criteria. The existing source modules, README, checklist, research, UI design and measured evaluation results have not been inspected or modified as part of this rewrite. No live API call, repository test or model capability verification was performed. Proposed settings and unverified integration behavior must be confirmed during implementation.
+This document describes architecture, contracts, rules and acceptance criteria rather than code. Sections 5 to 10, 13 and 14 reflect the implemented source modules. Section 11, the session-state rules and the acceptance criteria that depend on the UI are still design only. Settings and integration behavior marked as unverified above must be confirmed before they are relied on.
 
 ## 19. References
 
