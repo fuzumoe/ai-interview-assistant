@@ -9,7 +9,7 @@ def test_interview_config_applies_defaults_and_strips_text() -> None:
         job_title="  Backend Engineer  ",
         seniority="Senior",
         skills=[" Python ", "SQL"],
-        interview_focus=" API design ",
+        interview_type=" API design ",
         difficulty="Hard",
     )
 
@@ -19,6 +19,21 @@ def test_interview_config_applies_defaults_and_strips_text() -> None:
     assert config.persona == "Professional"
     assert config.question_count == 5
     assert config.job_description is None
+
+
+def test_interview_config_supports_canonical_ui_fields() -> None:
+    config = InterviewConfig(
+        job_title="Backend Engineer",
+        seniority="Mid-Level",
+        skills=["Python", "SQL"],
+        interview_type="System Design",
+        difficulty="Hard",
+        response_length="Concise",
+    )
+
+    assert config.interview_type == "System Design"
+    assert config.response_length == "Concise"
+    assert "interview_focus" not in config.model_dump()
 
 
 @pytest.mark.parametrize(

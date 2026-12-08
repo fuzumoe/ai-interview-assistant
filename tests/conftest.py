@@ -9,7 +9,7 @@ def interview_config() -> InterviewConfig:
         job_title="Backend Engineer",
         seniority="Senior",
         skills=["Python", "SQL"],
-        interview_focus="API design",
+        interview_type="API design",
         difficulty="Hard",
     )
 

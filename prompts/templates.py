@@ -6,7 +6,7 @@ Consider the following:
 - Job title
 - Seniority level
 - Technical skills
-- Interview focus
+- Interview type
 - Difficulty level
 - Interviewer personality
 - Relevant conversation history
@@ -53,6 +53,15 @@ Suggest an improved answer and, where useful,
 a relevant follow-up question.
 
 Accept alternative technically valid solutions.
+
+List a strength only when the answer itself states
+something technically correct and relevant to the question.
+Do not credit the candidate for information that appears
+only in the question, such as recognizing its topic or
+repeating its terms.
+
+When the answer contains nothing correct, return no
+strengths and say so plainly in the feedback.
 """,
     "generate_summary": """
 Review the completed interview and previous evaluations.
@@ -216,6 +225,25 @@ Expected evaluation:
 - Missing concepts: Idempotency and deduplication.
 - Feedback: Explain how unique message identifiers
   and idempotent consumers prevent duplicate processing.
+
+
+Example 3:
+
+Question:
+What does the HTTP status code 404 mean?
+
+Candidate answer:
+It means the server has crashed.
+
+Expected evaluation:
+- Score: 1/10
+- Strengths: None. The answer states nothing correct.
+- Weakness: 404 reports a missing resource,
+  not a server failure.
+- Missing concepts: Client error status codes.
+- Feedback: Explain that 404 means the requested
+  resource was not found, and contrast it with
+  server errors such as 500.
 """,
     "generate_summary": """
 Example 1:

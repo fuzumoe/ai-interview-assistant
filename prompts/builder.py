@@ -10,7 +10,7 @@ from prompts.templates import (
     PROMPT_TEMPLATES,
     REASONING_STEPS,
 )
-from schemas.interview import InterviewConfig, InterviewQuestion
+from schemas.interview import CompletedTurn, InterviewConfig, InterviewQuestion
 
 
 def build_system_prompt(
@@ -52,6 +52,8 @@ def build_user_prompt(
     question: InterviewQuestion | None = None,
     answer: str | None = None,
     history: list[dict[str, Any]] | None = None,
+    *,
+    has_conversation: bool = False,
 ) -> str:
     """
     Dynamically construct the user prompt from
@@ -76,7 +78,7 @@ def build_user_prompt(
 
         payload["candidate_answer"] = answer
 
-    if task == "generate_summary" and not history:
+    if task == "generate_summary" and not history and not has_conversation:
         raise ValueError("Interview history is required to generate a summary.")
 
     if history:
@@ -105,6 +107,8 @@ def build_messages(
     question: InterviewQuestion | None = None,
     answer: str | None = None,
     history: list[dict] | None = None,
+    *,
+    completed_turns: list[CompletedTurn] | None = None,
 ) -> list[dict[str, str]]:
     """
     Construct the complete message list
@@ -116,12 +120,25 @@ def build_messages(
         task=task,
     )
 
+    if history and completed_turns:
+        raise ValueError("Supply only one representation of interview history.")
+    conversation = []
+    for turn in completed_turns or []:
+        conversation.extend(
+            [
+                {"role": "assistant", "content": turn.question.model_dump_json()},
+                {"role": "user", "content": turn.answer},
+                {"role": "assistant", "content": turn.feedback.model_dump_json()},
+            ]
+        )
+
     user_prompt = build_user_prompt(
         config=config,
         task=task,
         question=question,
         answer=answer,
         history=history,
+        has_conversation=bool(conversation),
     )
 
     return [
@@ -129,6 +146,7 @@ def build_messages(
             "role": "system",
             "content": system_prompt,
         },
+        *conversation,
         {
             "role": "user",
             "content": user_prompt,
