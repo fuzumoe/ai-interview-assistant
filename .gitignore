@@ -69,3 +69,6 @@ outputs/
 .DS_Store
 Thumbs.db
 *.moc.md
+
+# Docs assets (large images, kept local only)
+docs/assets/
