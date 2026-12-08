@@ -27,6 +27,7 @@ from services.openrouter import (
 )
 from services.security import InputRejectedError, SecurityRefusalError
 
+# Constants and configuration for the AI Interview Assistant application
 TECHNIQUES = {
     "zero_shot": "Zero-Shot",
     "few_shot": "Few-Shot",
@@ -34,15 +35,21 @@ TECHNIQUES = {
     "role_based": "Role-Based",
     "structured_output": "Structured Output",
 }
+# Keys for different prompting techniques
 TECHNIQUE_KEYS = tuple(PROMPT_TEMPLATES)
+# Approved models for the interview assistant
 APPROVED_MODELS = tuple(get_args(ApprovedModel.__value__))
 # Leftmost choice of every generation setting: the parameter is not sent.
 DEFAULT = "Default"
+# Effort levels for evaluating interview answers
 EFFORTS = (DEFAULT, "none", "minimal", "low", "medium", "high", "xhigh")
+# Temperature, max token, and top-p stops for model parameter tuning
 TEMPERATURE_STOPS = tuple(round(step * 0.05, 2) for step in range(21))
+# Temperature stops for model parameter tuning
 MAX_TOKEN_STOPS = tuple(range(250, 8001, 250))
+# Max token stops for model parameter tuning
 TOP_P_STOPS = tuple(round(step * 0.05, 2) for step in range(1, 21))
-
+# Top-p stops for model parameter tuning
 SKILL_SUGGESTIONS = (
     "Python",
     "Java",
@@ -55,7 +62,6 @@ SKILL_SUGGESTIONS = (
     "Kubernetes",
     "Distributed systems",
 )
-
 # view -> (Material symbol, title, description, checklist)
 CONTEXT_PANELS: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
     "configuration": (
@@ -103,7 +109,7 @@ CONTEXT_PANELS: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
         ),
     ),
 }
-
+# Branding and avatar HTML templates
 BRAND = """
 <div class="brand">
   <div class="brand-badge" aria-hidden="true"></div>
@@ -113,7 +119,7 @@ BRAND = """
   </div>
 </div>
 """
-
+# Avatar HTML template
 AVATAR = '<div class="avatar"><span class="msr" aria-hidden="true">{icon}</span></div>'
 
 # Layout containers are targeted through the st-key-* classes Streamlit adds for
@@ -695,6 +701,13 @@ STYLES = """
 
 
 def _initial_model() -> str:
+    """Return the initial model to use based on the configuration and approved models.
+    If the configured model is not approved, the first approved model is returned.
+    Raises:
+        RuntimeError: If no approved models are available.
+    returns:
+        The initial model to use.
+    """
     try:
         configured = Settings().openrouter_model
     except (ValidationError, OSError):
@@ -703,6 +716,11 @@ def _initial_model() -> str:
 
 
 def initialize_state() -> None:
+    """Initialize the session state with default values.
+
+    This function sets up the default values for various session state keys
+    used throughout the AI Interview Assistant application.
+    """
     defaults: dict[str, Any] = {
         "view": "configuration",
         "interview_config": None,
@@ -730,6 +748,14 @@ def initialize_state() -> None:
 
 
 def _normalize_skills(values: Iterable[str]) -> list[str]:
+    """Normalize a list of skill strings by splitting on commas, trimming whitespace, and removing duplicates.
+
+    Args:
+        values: An iterable of skill strings.
+
+    Returns:
+        A list of unique, normalized skill strings.
+    """
     skills: list[str] = []
     seen: set[str] = set()
     for value in values:
@@ -743,6 +769,15 @@ def _normalize_skills(values: Iterable[str]) -> list[str]:
 
 
 def _action_error(action: str, exc: Exception) -> str:
+    """Generate an error message for a given action and exception.
+
+    Args:
+        action: The action being performed when the error occurred.
+        exc: The exception that was raised.
+
+    Returns:
+        A user-friendly error message.
+    """
     if isinstance(
         exc,
         (InputRejectedError, SecurityRefusalError, ModelRefusalError, ServiceError),
@@ -754,11 +789,27 @@ def _action_error(action: str, exc: Exception) -> str:
 
 
 def _run_with_client[T](operation: Callable[[OpenAI], T]) -> T:
+    """Run an operation with an OpenAI client.
+
+    Args:
+        operation: A callable that takes an OpenAI client and returns a result.
+
+    Returns:
+        The result of the operation.
+    """
     with create_client(Settings()) as client:
         return operation(client)
 
 
 def _active_config() -> InterviewConfig:
+    """Retrieve the active interview configuration from the session state.
+
+    Returns:
+        The active InterviewConfig instance.
+
+    Raises:
+        RuntimeError: If no active interview configuration is found.
+    """
     config = st.session_state.interview_config
     if not isinstance(config, InterviewConfig):
         raise RuntimeError("No active interview configuration.")
@@ -766,19 +817,47 @@ def _active_config() -> InterviewConfig:
 
 
 def _active_model_settings() -> ModelSettings:
+    """Retrieve the active model settings from the session state.
+
+    Returns:
+        The active ModelSettings instance.
+
+    Raises:
+        RuntimeError: If no active model settings are found.
+    """
     return ModelSettings.model_validate(st.session_state.active_settings)
 
 
 def _history() -> list[dict[str, Any]]:
+    """Retrieve the interview history from the session state.
+
+    Returns:
+        A list of completed interview turns.
+    """
     return list(st.session_state.completed_turns)
 
 
 def _set_view(view: str) -> None:
+    """Set the current view in the session state and rerun the app.
+
+    Args:
+        view: The view to set as active.
+    """
     st.session_state.view = view
     st.rerun()
 
 
 def _reset_interview() -> None:
+    """Reset the interview session state to its initial values and rerun the app.
+
+    This function clears all relevant session state keys related to the interview,
+    including the configuration, settings, current question, completed turns, and
+    status, and then triggers a rerun of the app.
+    Raises:
+        RuntimeError: If the session state cannot be reset.
+    Returns:
+        None.
+    """
     st.session_state.interview_config = None
     st.session_state.active_settings = None
     st.session_state.active_technique = None
@@ -794,6 +873,17 @@ def _reset_interview() -> None:
 
 
 def _nav_button(label: str, view: str, icon: str, *, disabled: bool = False) -> None:
+    """Render a navigation button in the top navigation bar.
+
+    Args:
+        label: The text label for the button.
+        view: The view to switch to when the button is clicked.
+        icon: The icon to display on the button.
+        disabled: Whether the button should be disabled.
+
+    Returns:
+        None.
+    """
     if st.button(
         label,
         key=f"nav-{view}",
@@ -971,7 +1061,7 @@ def render_configuration() -> None:
             difficulty=difficulty,
             persona=persona,
             question_count=int(question_count),
-            response_length=response_length or "Detailed",
+            response_length="Concise" if response_length == "Concise" else "Detailed",
             job_description=job_description.strip() or None,
         )
     except ValidationError:
@@ -1444,8 +1534,7 @@ def render_developer_settings() -> None:
         "setting-max-tokens",
         MAX_TOKEN_STOPS,
         applied["max_tokens"],
-        "Upper limit on the length of each response. "
-        "Default sets no explicit limit.",
+        "Upper limit on the length of each response. Default sets no explicit limit.",
     )
     top_p = _parameter_slider(
         "Top-p",
