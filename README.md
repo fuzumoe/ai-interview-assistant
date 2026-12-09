@@ -77,17 +77,54 @@ An unapproved `--app-model` or a malformed `--judge-model` stops with an error b
 
 ### Examples
 
+Show the help and exit without making any request:
+
+```bash
+uv run python -m evaluations.evaluate --help
+```
+
+Run all ten cases with one prompt variant:
+
+```bash
+uv run python -m evaluations.evaluate --technique zero_shot
+uv run python -m evaluations.evaluate --technique few_shot
+uv run python -m evaluations.evaluate --technique chain_of_thought
+uv run python -m evaluations.evaluate --technique role_based
+uv run python -m evaluations.evaluate --technique structured_output
+```
+
+Compare all five prompt variants on the same ten cases in one run:
+
+```bash
+uv run python -m evaluations.evaluate --technique zero_shot --technique few_shot --technique chain_of_thought --technique role_based --technique structured_output
+```
+
 Run selected cases only:
 
 ```bash
+uv run python -m evaluations.evaluate --case TC-01
 uv run python -m evaluations.evaluate --case TC-01 --case TC-06
+```
+
+Run selected cases with a chosen prompt variant:
+
+```bash
+uv run python -m evaluations.evaluate --case TC-06 --case TC-07 --technique structured_output
 ```
 
 Choose the application model and the judge model:
 
 ```bash
+uv run python -m evaluations.evaluate --app-model anthropic/claude-sonnet-5.5
+uv run python -m evaluations.evaluate --judge-model openai/gpt-6-luna
 uv run python -m evaluations.evaluate \
   --app-model anthropic/claude-sonnet-5.5 --judge-model openai/gpt-6-luna
+```
+
+Set the application sampling temperature:
+
+```bash
+uv run python -m evaluations.evaluate --temperature 0.2
 ```
 
 Combine both, for a small and cheap check:
@@ -97,12 +134,14 @@ uv run python -m evaluations.evaluate --case TC-06 --case TC-07 \
   --app-model openai/gpt-6-luna --judge-model openai/gpt-6-luna
 ```
 
-Compare prompt variants, or application models, on the same cases:
+Compare application models with one prompt variant:
 
 ```bash
-uv run python -m evaluations.evaluate --technique zero_shot --technique few_shot
 uv run python -m evaluations.evaluate --app-model openai/gpt-6-luna --app-model openai/gpt-6.1-sol
+uv run python -m evaluations.evaluate --app-model openai/gpt-6-luna --app-model anthropic/claude-sonnet-5.5 --app-model openai/gpt-6.1-sol
 ```
+
+Do not repeat both `--technique` and `--app-model` in one run. Repeat one option at a time, as shown above.
 
 ### Results
 
