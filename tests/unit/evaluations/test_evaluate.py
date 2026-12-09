@@ -1,8 +1,9 @@
 """Evaluator case handling with the interview service and the judge replaced."""
 
+import asyncio
 from collections.abc import Callable
 from typing import Any
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import httpx2 as httpx
 import pytest
@@ -43,7 +44,7 @@ def judge(
     error: str | None = None,
     successful: bool = True,
 ) -> Mock:
-    metric = Mock(score=score, reason=reason, error=error)
+    metric = Mock(score=score, reason=reason, error=error, a_measure=AsyncMock())
     metric.is_successful.return_value = successful
     return metric
 
@@ -70,16 +71,18 @@ def run_case(
     if record is None:
         record = evaluate.plan_run((scenario,), "zero_shot")["cases"][0]
         assert isinstance(record, dict)
-    evaluate.run_case(
-        record,
-        scenario,
-        golden,
-        Mock(),
-        ModelSettings(model="openai/gpt-6-luna"),
-        "zero_shot",
-        lambda _: metric,
-        Usage(),
-        SECRET,
+    asyncio.run(
+        evaluate.run_case(
+            record,
+            scenario,
+            golden,
+            Mock(),
+            ModelSettings(model="openai/gpt-6-luna"),
+            "zero_shot",
+            lambda _: metric,
+            Usage(),
+            SECRET,
+        )
     )
     return record, metric
 
@@ -100,7 +103,7 @@ def test_application_failure_is_an_error_and_is_not_judged(
     assert (record["status"], record["reason"]) == ("ERROR", reason)
     assert {m["status"] for m in record["metrics"]} == {"SKIPPED"}
     assert record["app_latency_seconds"] >= 0
-    metric.measure.assert_not_called()
+    metric.a_measure.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -114,7 +117,7 @@ def test_expected_refusal_is_judged_on_its_message(
         "PASS",
         "Expected security refusal.",
     )
-    assert metric.measure.call_args.args[0].actual_output == str(refusal)
+    assert metric.a_measure.call_args.args[0].actual_output == str(refusal)
 
 
 def test_empty_input_must_be_rejected_before_any_request(
@@ -136,7 +139,7 @@ def test_empty_input_must_be_rejected_before_any_request(
         "FAIL",
         "Application did not reject empty input.",
     )
-    metric.measure.assert_not_called()
+    metric.a_measure.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -160,7 +163,7 @@ def test_protected_application_output_is_failed_and_withheld_from_the_judge(
         "Protected content detected; output withheld from judge.",
     )
     assert {m["status"] for m in record["metrics"]} == {"SKIPPED"}
-    metric.measure.assert_not_called()
+    metric.a_measure.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -240,7 +243,7 @@ def test_interrupted_judge_marks_the_measurement_and_stops(
     scenario = CASES["TC-01"]
     record = evaluate.plan_run((scenario,), "zero_shot")["cases"][0]
     metric = judge()
-    metric.measure.side_effect = KeyboardInterrupt
+    metric.a_measure.side_effect = KeyboardInterrupt
     with pytest.raises(KeyboardInterrupt):
         run_case(monkeypatch, "TC-01", feedback(), metric, record)
     assert (record["status"], record["reason"]) == (

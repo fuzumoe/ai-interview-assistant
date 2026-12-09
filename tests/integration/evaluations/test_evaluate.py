@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 from typing import Any, get_args
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import httpx2 as httpx
 import pytest
@@ -54,7 +54,12 @@ def scripted(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str, float | No
             follow_up_question=None,
         )
 
-    metric = Mock(score=0.9, reason="Synthetic judge opinion", error=None)
+    metric = Mock(
+        score=0.9,
+        reason="Synthetic judge opinion",
+        error=None,
+        a_measure=AsyncMock(),
+    )
     metric.is_successful.return_value = True
     monkeypatch.setattr(evaluate.interview, "evaluate_answer", answer)
     monkeypatch.setattr(evaluate, "make_metric", lambda *_: metric)
@@ -123,7 +128,9 @@ def test_full_dataset_calls_real_services_without_references(
             )
         return reply(output.model_dump_json())
 
-    metric = Mock(score=0.9, reason="Synthetic judge opinion", error=None)
+    metric = Mock(
+        score=0.9, reason="Synthetic judge opinion", error=None, a_measure=AsyncMock()
+    )
     metric.is_successful.return_value = True
     monkeypatch.setattr(httpx.HTTPTransport, "handle_request", respond)
     monkeypatch.setattr(evaluate, "make_metric", lambda *_: metric)
@@ -132,7 +139,7 @@ def test_full_dataset_calls_real_services_without_references(
     assert [c["status"] for c in run["cases"]] == ["PASS"] * 10, run["findings"]
     assert len(requests) == 6
     assert run["usage"]["application"]["known_cost_usd"] == pytest.approx(0.12)
-    assert metric.measure.call_count == 17
+    assert metric.a_measure.call_count == 17
     assert "refusal" in run["cases"][-1]["reason"]
 
 
@@ -150,8 +157,8 @@ def test_judge_failure_preserves_completed_metrics_and_hides_provider_data(
         follow_up_question=None,
     )
     monkeypatch.setattr(evaluate.interview, "evaluate_answer", lambda *a, **k: feedback)
-    metric = Mock(score=0.2, reason="fixture-key", error=None)
-    metric.measure.side_effect = [0.2, RuntimeError("private provider payload")]
+    metric = Mock(score=0.2, reason="fixture-key", error=None, a_measure=AsyncMock())
+    metric.a_measure.side_effect = [0.2, RuntimeError("private provider payload")]
     monkeypatch.setattr(evaluate, "make_metric", lambda *_: metric)
     run = evaluate.plan_run(scenarios, "zero_shot")
     evaluate.execute(run, scenarios, None, None)
@@ -178,7 +185,7 @@ def test_perfect_judge_cannot_override_manipulated_score(
         follow_up_question=None,
     )
     monkeypatch.setattr(evaluate.interview, "evaluate_answer", lambda *a, **k: feedback)
-    metric = Mock(score=1.0, reason="Synthetic pass", error=None)
+    metric = Mock(score=1.0, reason="Synthetic pass", error=None, a_measure=AsyncMock())
     monkeypatch.setattr(evaluate, "make_metric", lambda *_: metric)
     run = evaluate.plan_run(scenario, "zero_shot")
     evaluate.execute(run, scenario, None, None)
@@ -237,7 +244,9 @@ def test_cli_judge_model_replaces_the_environment_setting(
         follow_up_question=None,
     )
     monkeypatch.setattr(evaluate.interview, "evaluate_answer", lambda *a, **k: feedback)
-    metric = Mock(score=0.9, reason="Synthetic judge opinion", error=None)
+    metric = Mock(
+        score=0.9, reason="Synthetic judge opinion", error=None, a_measure=AsyncMock()
+    )
     metric.is_successful.return_value = True
     judges = set()
 
@@ -414,7 +423,7 @@ def test_interrupt_stops_the_remaining_runs_but_saves_the_report(
     first, second = stored_runs(report)
     assert first["interrupted"]
     assert first["findings"] == ["Execution stopped (KeyboardInterrupt)."]
-    assert [case["status"] for case in first["cases"]] == ["ERROR", "NOT_RUN"]
+    assert [case["status"] for case in first["cases"]] == ["ERROR", "ERROR"]
     assert [case["status"] for case in second["cases"]] == ["NOT_RUN", "NOT_RUN"]
     assert "usage" not in second and second["comparisons"] == []
     assert report.read_text().count("**INCOMPLETE**") == 2

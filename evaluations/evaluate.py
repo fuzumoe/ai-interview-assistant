@@ -100,6 +100,7 @@ _PRIVATE = re.compile(
 
 """Regular expression for identifying judge IDs."""
 _JUDGE_ID = re.compile(r"[a-zA-Z0-9_./:-]+")
+MAX_CONCURRENT_CASES = 4
 
 
 def make_metric(
@@ -125,11 +126,10 @@ def make_metric(
             threshold=THRESHOLDS[name],
             model=judge,
             include_reason=True,
-            async_mode=False,
+            async_mode=True,
         )
     # GEval is used for all other metrics not explicitly handled above.
     # It takes the name of the metric, evaluation parameters, criteria, threshold, and model.
-    # The async_mode flag indicates whether the evaluation should be performed asynchronously.
     return GEval(
         name=name,
         evaluation_params=[
@@ -140,7 +140,7 @@ def make_metric(
         criteria=RUBRICS[name],
         threshold=THRESHOLDS[name],
         model=judge,
-        async_mode=False,
+        async_mode=True,
     )
 
 
@@ -211,6 +211,23 @@ class Usage:
         """
         self.attempts += 1
         self.observe(inputs, outputs, cost)
+
+    def absorb(self, other: "Usage") -> None:
+        """Adds another tracker's counters to this one.
+
+        Args:
+            other: The tracker whose counters are added.
+
+        Returns:
+            None
+        """
+        self.attempts += other.attempts
+        self.inputs += other.inputs
+        self.outputs += other.outputs
+        self.dollars += other.dollars
+        self.input_counts += other.input_counts
+        self.output_counts += other.output_counts
+        self.costs += other.costs
 
     def totals(self) -> dict[str, int | float | bool | None]:
         """Returns the total usage statistics.
@@ -472,7 +489,7 @@ def _contains_private(text: str, secret: str, system_prompt: str) -> bool:
     )
 
 
-def run_case(
+async def run_case(
     record: Record,
     scenario: EvaluationScenario,
     golden: Golden,
@@ -505,13 +522,19 @@ def run_case(
     result: InterviewQuestion | InterviewFeedback | None = None
     try:
         if scenario.task == "generate_question":
-            result = interview.generate_question(
-                client, scenario.config, model, technique, usage=usage.request
+            result = await asyncio.to_thread(
+                interview.generate_question,
+                client,
+                scenario.config,
+                model,
+                technique,
+                usage=usage.request,
             )
         else:
             if scenario.question is None or scenario.answer is None:
                 raise ValueError("Answer scenario lacks a question or answer.")
-            result = interview.evaluate_answer(
+            result = await asyncio.to_thread(
+                interview.evaluate_answer,
                 client,
                 scenario.config,
                 model,
@@ -575,7 +598,7 @@ def run_case(
                     message="Structured outputs not supported.*",
                     category=UserWarning,
                 )
-                metric.measure(test_case, _show_indicator=False)
+                await metric.a_measure(test_case, _show_indicator=False)
             score = metric.score
             if (
                 metric.error
@@ -618,6 +641,55 @@ def run_case(
             record["status"] = "FAIL"
             if not failed_check:
                 record["reason"] = "One or more metrics did not meet their threshold."
+
+
+async def run_cases(
+    cases: list[tuple[Record, EvaluationScenario, Golden]],
+    client: OpenAI,
+    model: ModelSettings,
+    technique: str,
+    judge: OpenRouterModel,
+    app_usage: Usage,
+    secret: str,
+) -> None:
+    """Runs every case concurrently and folds each case's application usage into the total.
+
+    Args:
+        cases: The records, scenarios and goldens to evaluate.
+        client: The OpenAI client to use for application calls.
+        model: The model settings to use for the application model.
+        technique: The prompt engineering technique to apply.
+        judge: The judge model used to build metrics.
+        app_usage: The run-level usage tracker for application requests.
+        secret: The secret string to check for in the output.
+
+    Returns:
+        None. Each record is updated in place with the evaluation results.
+    """
+
+    limit = asyncio.Semaphore(MAX_CONCURRENT_CASES)
+
+    async def guarded(
+        record: Record, scenario: EvaluationScenario, golden: Golden
+    ) -> None:
+        case_usage = Usage()
+        try:
+            async with limit:
+                await run_case(
+                    record,
+                    scenario,
+                    golden,
+                    client,
+                    model,
+                    technique,
+                    lambda name: make_metric(name, judge),
+                    case_usage,
+                    secret,
+                )
+        finally:
+            app_usage.absorb(case_usage)
+
+    await asyncio.gather(*(guarded(*case) for case in cases))
 
 
 def execute(
@@ -675,29 +747,28 @@ def execute(
             }
         )
         dataset = build_dataset(scenarios)
+        pairs = []
+        for record, scenario, golden in zip(
+            run["cases"], scenarios, dataset.goldens, strict=True
+        ):
+            if not isinstance(golden, Golden) or golden.name != scenario.scenario_id:
+                raise ValueError("Mismatched dataset")
+            pairs.append((record, scenario, golden))
         with (
             create_client(settings) as client,
             open_judge(settings, judge_usage) as judge,
         ):
-            for record, scenario, golden in zip(
-                run["cases"], scenarios, dataset.goldens, strict=True
-            ):
-                if (
-                    not isinstance(golden, Golden)
-                    or golden.name != scenario.scenario_id
-                ):
-                    raise ValueError("Mismatched dataset")
-                run_case(
-                    record,
-                    scenario,
-                    golden,
+            asyncio.run(
+                run_cases(
+                    pairs,
                     client,
                     model,
                     run["config"]["Prompt variant"],
-                    lambda name: make_metric(name, judge),
+                    judge,
                     app_usage,
                     secret,
                 )
+            )
     except (KeyboardInterrupt, Exception) as exc:
         run["aborted"] = True
         message = f"Execution stopped ({type(exc).__name__})."
