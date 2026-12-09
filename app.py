@@ -895,6 +895,10 @@ def _nav_button(label: str, view: str, icon: str, *, disabled: bool = False) -> 
 
 
 def render_header() -> None:
+    """Render the application header with branding and navigation buttons.
+    Returns:
+        None.
+    """
     active = st.session_state.status != "not_started"
     complete = st.session_state.status == "complete"
     with st.container(
@@ -927,6 +931,13 @@ def render_header() -> None:
 
 
 def render_context_panel(view: str) -> None:
+    """Render the context panel for the given view.
+
+    Args:
+        view: The current view to render the context for.
+    Returns:
+        None.
+    """
     icon, title, description, items = CONTEXT_PANELS[view]
     checklist = "".join(
         '<div class="context-item" role="listitem">'
@@ -947,11 +958,23 @@ def render_context_panel(view: str) -> None:
 
 
 def _model_snapshot() -> tuple[ModelSettings, str]:
+    """Return a snapshot of the model settings and technique from the session state.
+    Returns:
+        A tuple containing the ModelSettings instance and the technique string.
+    """
     model = ModelSettings.model_validate(st.session_state.applied_settings)
     return model, st.session_state.applied_technique
 
 
 def _start_interview(config: InterviewConfig) -> None:
+    """Start the interview process with the given configuration.
+    Args:
+        config: An InterviewConfig instance containing the interview settings.
+    Raises:
+        RuntimeError: If the interview cannot be started due to an error.
+    Returns:
+        None.
+    """
     model, technique = _model_snapshot()
     try:
         with st.spinner("Generating your first interview question..."):
@@ -982,6 +1005,12 @@ def _start_interview(config: InterviewConfig) -> None:
 
 
 def render_configuration() -> None:
+    """Render the interview configuration form and handle submission.
+    Raises:
+        RuntimeError: If the interview cannot be started due to an error.
+    Returns:
+        None.
+    """
     st.subheader("Configure Your Interview", anchor=False)
 
     if st.session_state.action_error:
@@ -1077,7 +1106,15 @@ def render_configuration() -> None:
 
 
 def _message(key: str, speaker: str, text: str, *, candidate: bool = False) -> None:
-    """Render one chat bubble; the candidate's sits on the right."""
+    """Render one chat bubble; the candidate's sits on the right.
+    Args:
+        key: A unique key for the message container.
+        speaker: The name of the speaker (e.g., "AI Interviewer" or "Candidate").
+        text: The message text to display.
+        candidate: Whether the message is from the candidate (True) or interviewer (False).
+    Returns:
+        None.
+    """
     avatar = AVATAR.format(icon="person" if candidate else "smart_toy")
     with st.container(
         key=f"message-{key}",
@@ -1095,12 +1132,25 @@ def _message(key: str, speaker: str, text: str, *, candidate: bool = False) -> N
 
 
 def _lines(items: list[str]) -> str:
+    """Render a list of items as HTML lines, or a placeholder if empty.
+    Args:
+        items: A list of strings to render.
+    Returns:
+        A string of HTML representing the items or a placeholder if the list is empty.
+    """
     if not items:
         return '<span class="evaluation-none">None identified</span>'
     return "".join(f"<div>{escape(item)}</div>" for item in items)
 
 
 def _render_feedback(key: str, feedback: InterviewFeedback) -> None:
+    """Render the feedback for a completed interview turn.
+    Args:
+        key: A unique key for the feedback container.
+        feedback: An InterviewFeedback instance containing the evaluation details.
+    Returns:
+        None.
+    """
     tone = "good" if feedback.score >= 7 else "fair" if feedback.score >= 4 else "poor"
     chips = "".join(
         f'<span class="chip">{escape(concept)}</span>'
@@ -1142,6 +1192,10 @@ def _render_feedback(key: str, feedback: InterviewFeedback) -> None:
 
 
 def _render_history() -> None:
+    """Render the history of completed interview turns.
+    Returns:
+        None.
+    """
     for index, value in enumerate(st.session_state.completed_turns, start=1):
         turn = CompletedTurn.model_validate(value)
         _message(f"question-{index}", "AI Interviewer", turn.question.question)
@@ -1150,7 +1204,12 @@ def _render_history() -> None:
 
 
 def _request_next_question() -> None:
-    """Update the interview state; the caller redraws the page."""
+    """Update the interview state; the caller redraws the page.
+    Raises:
+        RuntimeError: If the next question cannot be generated due to an error.
+    Returns:
+        None.
+    """
     config = _active_config()
     model = _active_model_settings()
     technique = st.session_state.active_technique
@@ -1180,7 +1239,12 @@ def _request_next_question() -> None:
 
 
 def _evaluate_pending_answer() -> None:
-    """Update the interview state; the caller redraws the page."""
+    """Update the interview state; the caller redraws the page.
+    Raises:
+        RuntimeError: If the answer cannot be evaluated due to an error.
+    Returns:
+        None.
+    """
     question = st.session_state.current_question
     answer = st.session_state.pending_answer
     if not isinstance(question, InterviewQuestion) or not isinstance(answer, str):
@@ -1234,6 +1298,12 @@ def _evaluate_pending_answer() -> None:
 
 
 def render_interview() -> None:
+    """Render the interview interface, including the current question, answer input, and feedback.
+    Raises:
+        RuntimeError: If the interview cannot be rendered due to an error.
+    Returns:
+        None.
+    """
     if not isinstance(st.session_state.interview_config, InterviewConfig):
         st.info("Start an interview from Configuration.")
         return
@@ -1316,6 +1386,12 @@ def render_interview() -> None:
 
 
 def _try_generate_summary() -> None:
+    """Attempt to generate a summary of the interview performance.
+    Raises:
+        RuntimeError: If the summary cannot be generated due to an error.
+    Returns:
+        None.
+    """
     st.session_state.summary_attempted = True
     try:
         with st.spinner("Summarizing your interview performance..."):
@@ -1336,6 +1412,14 @@ def _try_generate_summary() -> None:
 
 
 def _stat(art: str, label: str, value: str) -> str:
+    """Render a statistic card with an icon, label, and value.
+    Args:
+        art: The icon name to display (e.g., "trophy", "list", "star").
+        label: The label for the statistic.
+        value: The value of the statistic to display.
+    Returns:
+        A string of HTML representing the statistic card.
+    """
     return f"""
         <div class="stat-card">
           <span class="stat-art art-{art}" aria-hidden="true"></span>
@@ -1349,6 +1433,15 @@ def _stat(art: str, label: str, value: str) -> str:
 def _insight(
     badge: str, title: str, items: list[str], *, bulleted: bool = False
 ) -> str:
+    """Render an insight card with a badge, title, and list of items.
+    Args:
+        badge: The HTML string for the badge icon.
+        title: The title of the insight.
+        items: A list of strings representing the insight items.
+        bulleted: Whether to render the items as a bulleted list.
+    Returns:
+        A string of HTML representing the insight card.
+    """
     return f"""
         <div class="result-card insight-card">
           <div class="insight-head">{badge}{title}</div>
@@ -1357,6 +1450,12 @@ def _insight(
 
 
 def render_results() -> None:
+    """Render the results of the completed interview, including scores, feedback, and summary.
+    Raises:
+        RuntimeError: If the results cannot be rendered due to an error.
+    Returns:
+        None.
+    """
     if st.session_state.status != "complete":
         st.info("Results become available after the interview is completed.")
         return
@@ -1478,7 +1577,17 @@ def _parameter_slider(
     applied: float | None,
     help_text: str,
 ) -> float | None:
-    """Render a slider whose leftmost stop leaves the parameter to the provider."""
+    """Render a slider whose leftmost stop leaves the parameter to the provider.
+
+    Args:
+        label: The label for the slider.
+        key: A unique key for the slider widget.
+        stops: A sequence of float values representing the slider stops.
+        applied: The currently applied value for the parameter, or None if not set.
+        help_text: Help text to display for the slider.
+    Returns:
+        The selected value from the slider, or None if the default option is selected.
+    """
     current: str | float = DEFAULT
     if applied is not None:
         current = min(stops, key=lambda stop: abs(stop - applied))
@@ -1492,6 +1601,12 @@ def _parameter_slider(
 
 
 def render_developer_settings() -> None:
+    """Render the developer settings interface, allowing users to adjust model and generation parameters.
+    Raises:
+        RuntimeError: If the developer settings cannot be applied due to an error.
+    Returns:
+        None.
+    """
     st.subheader("Developer Settings", anchor=False)
     st.caption("Adjust the model, prompting technique and generation parameters.")
 
