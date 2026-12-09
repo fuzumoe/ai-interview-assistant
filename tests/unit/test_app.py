@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from app import _normalize_skills
+from app import _format_cost, _normalize_skills, _sum_costs
 from schemas.interview import (
     CompletedTurn,
     InterviewConfig,
@@ -22,6 +22,22 @@ def test_skills_are_split_trimmed_and_deduplicated() -> None:
     assert skills == ["Kafka", "redis", "gRPC"]
 
 
+@pytest.mark.parametrize(
+    ("costs", "total"),
+    [([], None), ([0.001, None], None), ([0.001, 0.002], pytest.approx(0.003))],
+    ids=["no-requests", "unknown-part", "known-parts"],
+)
+def test_turn_cost_is_unknown_unless_every_request_reported_cost(
+    costs: list[float | None], total: float | None
+) -> None:
+    assert _sum_costs(costs) == total
+
+
+def test_cost_is_displayed_with_unknown_fallback() -> None:
+    assert _format_cost(0.0012345) == "Cost: $0.001234"
+    assert _format_cost(None) == "Cost unavailable"
+
+
 def test_configuration_form_starts_interview_with_validated_config(
     monkeypatch: pytest.MonkeyPatch, interview_question: InterviewQuestion
 ) -> None:
@@ -30,7 +46,7 @@ def test_configuration_form_starts_interview_with_validated_config(
     received: dict[str, Any] = {}
 
     def generate(
-        _: object, config: InterviewConfig, *args: object
+        _: object, config: InterviewConfig, *args: object, **kwargs: object
     ) -> InterviewQuestion:
         received["config"] = config
         return interview_question
@@ -102,6 +118,7 @@ def test_interview_view_renders_evaluated_turn_with_escaped_model_text(
             improved_answer="Persist the key with the response.",
             follow_up_question=None,
         ),
+        cost_usd=0.0123456,
     )
 
     at = AppTest.from_file(APP)
@@ -117,6 +134,7 @@ def test_interview_view_renders_evaluated_turn_with_escaped_model_text(
     assert "Score: 3/10" in card and "score-poor" in card
     assert "None identified" in card
     assert "&lt;script&gt;" in card and "<script>" not in card
+    assert "Cost: $0.012346" in [caption.value for caption in at.caption]
     assert at.chat_input
 
 

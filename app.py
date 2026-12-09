@@ -23,6 +23,7 @@ from services.interview import evaluate_answer, generate_question, generate_summ
 from services.openrouter import (
     ModelRefusalError,
     ServiceError,
+    UsageCallback,
     create_client,
 )
 from services.security import InputRejectedError, SecurityRefusalError
@@ -735,6 +736,7 @@ def initialize_state() -> None:
         "active_settings": None,
         "active_technique": None,
         "current_question": None,
+        "current_question_cost": None,
         "completed_turns": [],
         "pending_answer": None,
         "summary": None,
@@ -801,6 +803,52 @@ def _run_with_client[T](operation: Callable[[OpenAI], T]) -> T:
         return operation(client)
 
 
+def _record_cost(costs: list[float | None]) -> UsageCallback:
+    """Return a usage callback that appends the cost of each request to costs.
+
+    Args:
+        costs: The list that collects the cost of every request.
+
+    Returns:
+        A callback for the service functions' usage parameter.
+    """
+
+    def record(
+        _prompt: int | None, _completion: int | None, cost: float | None
+    ) -> None:
+        costs.append(cost)
+
+    return record
+
+
+def _sum_costs(costs: list[float | None]) -> float | None:
+    """Total the known request costs.
+
+    Args:
+        costs: The costs of the requests that made up one step.
+
+    Returns:
+        The total in USD, or None when no request ran or any cost is unknown.
+    """
+    if not costs or any(cost is None for cost in costs):
+        return None
+    return sum(cost for cost in costs if cost is not None)
+
+
+def _format_cost(cost: float | None) -> str:
+    """Format a cost in USD for display.
+
+    Args:
+        cost: The cost in USD, or None when it is unknown.
+
+    Returns:
+        A display string for the cost.
+    """
+    if cost is None:
+        return "Cost unavailable"
+    return f"Cost: ${cost:.6f}"
+
+
 def _active_config() -> InterviewConfig:
     """Retrieve the active interview configuration from the session state.
 
@@ -862,6 +910,7 @@ def _reset_interview() -> None:
     st.session_state.active_settings = None
     st.session_state.active_technique = None
     st.session_state.current_question = None
+    st.session_state.current_question_cost = None
     st.session_state.completed_turns = []
     st.session_state.pending_answer = None
     st.session_state.summary = None
@@ -976,6 +1025,7 @@ def _start_interview(config: InterviewConfig) -> None:
         None.
     """
     model, technique = _model_snapshot()
+    costs: list[float | None] = []
     try:
         with st.spinner("Generating your first interview question..."):
             question = _run_with_client(
@@ -984,6 +1034,7 @@ def _start_interview(config: InterviewConfig) -> None:
                     config,
                     model,
                     technique,
+                    usage=_record_cost(costs),
                 )
             )
     except Exception as exc:
@@ -994,6 +1045,7 @@ def _start_interview(config: InterviewConfig) -> None:
     st.session_state.active_settings = model.model_dump()
     st.session_state.active_technique = technique
     st.session_state.current_question = question
+    st.session_state.current_question_cost = _sum_costs(costs)
     st.session_state.completed_turns = []
     st.session_state.pending_answer = None
     st.session_state.summary = None
@@ -1201,6 +1253,7 @@ def _render_history() -> None:
         _message(f"question-{index}", "AI Interviewer", turn.question.question)
         _message(f"answer-{index}", "Candidate", turn.answer, candidate=True)
         _render_feedback(str(index), turn.feedback)
+        st.caption(_format_cost(turn.cost_usd))
 
 
 def _request_next_question() -> None:
@@ -1213,6 +1266,7 @@ def _request_next_question() -> None:
     config = _active_config()
     model = _active_model_settings()
     technique = st.session_state.active_technique
+    costs: list[float | None] = []
     try:
         with st.spinner("Generating the next question..."):
             question = _run_with_client(
@@ -1222,11 +1276,13 @@ def _request_next_question() -> None:
                     model,
                     technique,
                     _history(),
+                    usage=_record_cost(costs),
                 )
             )
     except Exception as exc:
         st.session_state.status = "awaiting_next_question"
         st.session_state.current_question = None
+        st.session_state.current_question_cost = None
         st.session_state.action_error = _action_error(
             "Next-question generation",
             exc,
@@ -1234,6 +1290,7 @@ def _request_next_question() -> None:
         return
 
     st.session_state.current_question = question
+    st.session_state.current_question_cost = _sum_costs(costs)
     st.session_state.status = "awaiting_answer"
     st.session_state.action_error = None
 
@@ -1251,6 +1308,7 @@ def _evaluate_pending_answer() -> None:
         st.session_state.action_error = "The submitted answer is no longer available."
         return
 
+    eval_costs: list[float | None] = []
     try:
         with st.spinner("Evaluating your answer..."):
             feedback = _run_with_client(
@@ -1262,6 +1320,7 @@ def _evaluate_pending_answer() -> None:
                     question,
                     answer,
                     _history(),
+                    usage=_record_cost(eval_costs),
                 )
             )
     except Exception as exc:
@@ -1273,15 +1332,20 @@ def _evaluate_pending_answer() -> None:
             st.session_state.pending_answer = None
         return
 
+    turn_cost = _sum_costs(
+        [st.session_state.current_question_cost, _sum_costs(eval_costs)]
+    )
     st.session_state.completed_turns.append(
         CompletedTurn(
             question=question,
             answer=answer,
             feedback=feedback,
+            cost_usd=turn_cost,
         ).model_dump(mode="json")
     )
     st.session_state.pending_answer = None
     st.session_state.current_question = None
+    st.session_state.current_question_cost = None
     st.session_state.action_error = None
 
     completed = len(st.session_state.completed_turns)

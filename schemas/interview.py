@@ -183,3 +183,7 @@ class CompletedTurn(BaseModel):
     question: InterviewQuestion
     answer: NonEmptyText
     feedback: InterviewFeedback
+    cost_usd: float | None = Field(
+        default=None,
+        description="Total OpenRouter cost in USD for generating and evaluating this turn; null when unknown.",
+    )
