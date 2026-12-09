@@ -6,7 +6,29 @@ See [Research and Prompt Engineering](docs/RESEARCH.md) for the use case, interv
 
 ## Quick start
 
-Requirements: Python 3.12 or newer and [uv](https://docs.astral.sh/uv/).
+Requirements:
+
+- Python 3.12 or newer
+- [uv](https://docs.astral.sh/uv/), which manages the project's Python environment and dependencies. It must be installed before you run any `uv` command below.
+
+Install `uv` with one of these commands, or see the [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/) for other options:
+
+```bash
+# macOS and Linux
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# Windows (PowerShell)
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+
+# Homebrew (macOS)
+brew install uv
+```
+
+Check that it is installed:
+
+```bash
+uv --version
+```
 
 Install the project dependencies into the local `.venv`:
 
