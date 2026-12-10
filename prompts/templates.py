@@ -19,6 +19,18 @@ Do not invent facts or candidate experience.
 """
 
 
+# User prompt wrapper; the interview_data delimiters are referenced by the
+# defensive prompt and the input security checks.
+USER_PROMPT_TEMPLATE = """
+Use the following interview data to perform
+the assigned task.
+
+<interview_data>
+{interview_data}
+</interview_data>
+"""
+
+
 # Interview tasks
 INTERVIEW_TASKS = {
     "generate_question": """
@@ -308,7 +320,6 @@ REASONING_STEPS = {
 
 
 # Task-specific output instructions
-
 OUTPUT_FORMATS = {
     "generate_question": """
 Return a valid JSON object matching the response
@@ -340,7 +351,6 @@ Use clear headings and concise explanations.
 
 
 # Prompt template registry
-
 PROMPT_TEMPLATES = {
     "zero_shot": ZERO_SHOT_PROMPT,
     "few_shot": FEW_SHOT_PROMPT,

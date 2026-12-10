@@ -56,7 +56,7 @@ There are three interview tasks and five prompting techniques. Any technique can
 
 | File | Responsibility |
 | --- | --- |
-| `prompts/templates.py` | The common instructions, the three task instructions, the five technique templates, the task guidance (few-shot examples, reasoning steps and output formats) and the technique registry `PROMPT_TEMPLATES`. |
+| `prompts/templates.py` | The common instructions, the user message wrapper `USER_PROMPT_TEMPLATE`, the three task instructions, the five technique templates, the task guidance (few-shot examples, reasoning steps and output formats) and the technique registry `PROMPT_TEMPLATES`. |
 | `prompts/defensive.py` | The shared defensive instructions, `DEFENSIVE_PROMPT`. |
 | `prompts/builder.py` | Assembles the system message, the user message and the final ordered message list. |
 | `prompts/__init__.py` | Empty package marker. |

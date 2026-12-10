@@ -9,6 +9,7 @@ from prompts.templates import (
     OUTPUT_FORMATS,
     PROMPT_TEMPLATES,
     REASONING_STEPS,
+    USER_PROMPT_TEMPLATE,
 )
 from schemas.interview import CompletedTurn, InterviewConfig, InterviewQuestion
 
@@ -20,6 +21,13 @@ def build_system_prompt(
     """
     Build a system prompt using the selected
     prompting technique and interview task.
+
+    Args:
+        technique (str): The prompting technique to use.
+        task (str): The interview task to perform.
+
+    Returns:
+        str: The constructed system prompt.
     """
 
     if technique not in PROMPT_TEMPLATES:
@@ -56,8 +64,18 @@ def build_user_prompt(
     has_conversation: bool = False,
 ) -> str:
     """
-    Dynamically construct the user prompt from
-    the interview configuration and current context.
+    Dynamically construct the user prompt from the interview configuration and current context.
+
+    Args:
+        config (InterviewConfig): The interview configuration.
+        task (str): The interview task to perform.
+        question (InterviewQuestion | None): The interview question (required for answer evaluation).
+        answer (str | None): The candidate's answer (required for answer evaluation).
+        history (list[dict[str, Any]] | None): The conversation history (required for summary generation).
+        has_conversation (bool): Whether there is existing conversation history.
+
+    Returns:
+        str: The constructed user prompt.
     """
 
     if task not in INTERVIEW_TASKS:
@@ -90,14 +108,7 @@ def build_user_prompt(
         ensure_ascii=False,
     )
 
-    return f"""
-Use the following interview data to perform
-the assigned task.
-
-<interview_data>
-{interview_data}
-</interview_data>
-""".strip()
+    return USER_PROMPT_TEMPLATE.format(interview_data=interview_data).strip()
 
 
 def build_messages(
