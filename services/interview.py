@@ -47,6 +47,7 @@ def _messages(
     except ValidationError:
         raise InputRejectedError() from None
     for turn in turns:
+        # Validate the answer for each completed turn before proceeding.
         check_answer(turn.answer)
     if task == "generate_summary" and not turns:
         raise InputRejectedError()
