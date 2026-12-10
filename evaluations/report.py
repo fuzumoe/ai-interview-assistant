@@ -16,6 +16,8 @@ REPORT_PATH = Path(__file__).resolve().parents[1] / "reports" / "results.md"
 
 def _cell(value: object) -> str:
     """Escape and format a value for inclusion in a Markdown table cell.
+    e.g. escape special characters, neutralize bare URLs, and format None as "N/A".
+
 
     Args:
         value: The value to be formatted.

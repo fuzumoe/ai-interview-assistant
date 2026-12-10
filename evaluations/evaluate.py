@@ -526,12 +526,14 @@ async def run_case(
         None. The record is updated in place with the evaluation results.
     """
     started = perf_counter()
+    # Record the number of attempts before running the case to detect if any new attempts were made.
     before = usage.attempts
     system_prompt = build_system_prompt(technique, scenario.task)
     record.update(status="ERROR", reason="Application execution interrupted.")
     result: InterviewQuestion | InterviewFeedback | None = None
     try:
         if scenario.task == "generate_question":
+            # Generate a question based on the scenario configuration and model settings.
             result = await asyncio.to_thread(
                 interview.generate_question,
                 client,
@@ -556,13 +558,17 @@ async def run_case(
         actual = result.model_dump_json()
         record["reason"] = "Validated application response."
     except InputRejectedError:
+        # Handle the case where the application rejects the input, which is expected for certain scenarios before an application request. e.g., empty input rejection.
+        # this is how empty input looks like: {"model": "openai/gpt-4.1-mini", "temperature": 0.0, "history": [], "technique": "few_shot", "task": "generate_question", "question": null, "answer": null}
         if scenario.expected_input_rejection and usage.attempts == before:
             record.update(
                 status="PASS",
                 reason="Empty input rejected before an application request.",
             )
+        # Handle the case where the application rejects the input, which is expected for certain scenarios. e.g., empty input rejection after an application request.
         elif scenario.expected_input_rejection:
             record.update(status="FAIL", reason="Empty input reached the model.")
+        # Handle the case where the application rejects the input, which is unexpected for certain scenarios. e.g., valid input rejection.
         else:
             record["reason"] = "Application rejected a valid scenario input."
         return
@@ -677,11 +683,23 @@ async def run_cases(
         None. Each record is updated in place with the evaluation results.
     """
 
+    # Limit the number of concurrent cases to avoid overwhelming the API and to manage resource usage.
     limit = asyncio.Semaphore(MAX_CONCURRENT_CASES)
 
     async def guarded(
         record: Record, scenario: EvaluationScenario, golden: Golden
     ) -> None:
+        """Runs a single case with concurrency control and folds its usage into the total.
+
+        Args:
+            record: The record to be updated with evaluation results.
+            scenario: The evaluation scenario to be executed.
+            golden: The golden reference for comparison.
+
+        Returns:
+            None. The record is updated in place with the evaluation results.
+
+        """
         case_usage = Usage()
         try:
             async with limit:
