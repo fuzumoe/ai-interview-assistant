@@ -43,7 +43,15 @@ type ResponseLength = Literal["Concise", "Detailed"]
 
 
 class ModelSettings(BaseModel):
-    """Settings for the interview model, including parameters like temperature and reasoning effort."""
+    """Settings for the interview model, including parameters like temperature and reasoning effort.
+
+    Attributes:
+        model (ApprovedModel): The model to use for the interview.
+        temperature (float | None): Sampling temperature for the model, between 0 and 1.
+        max_tokens (int | None): Maximum number of tokens to generate, must be at least 1.
+        top_p (float | None): Nucleus sampling parameter, between 0 and 1.
+        reasoning_effort (Effort | None): The level of reasoning effort to apply, with options ranging from "none" to "xhigh".
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
@@ -55,7 +63,27 @@ class ModelSettings(BaseModel):
 
 
 class InterviewConfig(BaseModel):
-    """Configuration for an interview session, including job details, skills, and question settings."""
+    """Configuration for an interview session, including job details, skills, and question settings.
+
+    Attributes:
+        job_title (str): The candidate's target job position, with a length between 1 and 150 characters.
+        seniority (Seniority): The seniority level of the position.
+        skills (list[NonEmptyText]): A list of technical skills to focus on, with at least one skill required.
+        interview_type (NonEmptyText): The type of interview to conduct.
+        difficulty (Difficulty): The difficulty level of the interview questions.
+        persona (Personality): The personality type for the interview scenario, defaulting to "Professional".
+        question_count (int): The number of questions to generate, between 1 and 20, defaulting to 5.
+        response_length (ResponseLength): The expected length of responses, either "Concise" or "Detailed", defaulting to "Detailed".
+        job_description (str | None): An optional job description, with a maximum length of 12,000 characters.
+
+    Remarks:
+        The `interview_focus` property provides a legacy name for the interview type, used in older prompt and evaluation code.
+        The `reconcile_interview_type` method normalizes legacy field names to the canonical serialized field for compatibility with older data formats.
+
+    Methods:
+        interview_focus: Returns the legacy name used by older prompt and evaluation code.
+        reconcile_interview_type: Normalizes the legacy field to the canonical serialized field for compatibility with older data formats.
+    """
 
     model_config = ConfigDict(
         extra="forbid",
@@ -114,7 +142,14 @@ class InterviewConfig(BaseModel):
 
 
 class InterviewQuestion(BaseModel):
-    """An interview question with its category, difficulty, and expected concepts."""
+    """An interview question with its category, difficulty, and expected concepts.
+    Attributes:
+        question (NonEmptyText): The candidate-facing interview question.
+        category (NonEmptyText): The technical category of the question.
+        difficulty (Difficulty): The difficulty level of the question.
+        expected_concepts (list[str]): Technical concepts expected in a correct answer, used internally for
+        candidate evaluation.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -137,7 +172,17 @@ class InterviewQuestion(BaseModel):
 
 
 class InterviewFeedback(BaseModel):
-    """Feedback for an interview question, including score, strengths, weaknesses, and suggested improvements."""
+    """Feedback for an interview question, including score, strengths, weaknesses, and suggested improvements.
+
+    Attributes:
+        score (int): Candidate performance score from 0 to 10.
+        strengths (list[str]): Technically correct aspects of the answer.
+        weaknesses (list[str]): Incorrect or incomplete aspects of the answer.
+        missing_concepts (list[str]): Important technical concepts not addressed.
+        feedback (NonEmptyText): Constructive feedback with score justification.
+        improved_answer (NonEmptyText): An example of a technically improved answer.
+        follow_up_question (str | None): A relevant follow-up question, or null when no follow-up is necessary.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -176,7 +221,14 @@ class InterviewFeedback(BaseModel):
 
 
 class CompletedTurn(BaseModel):
-    """A completed turn in the interview, including the question, candidate's answer, and feedback."""
+    """A completed turn in the interview, including the question, candidate's answer, and feedback.
+
+    Attributes:
+        question (InterviewQuestion): The interview question asked.
+        answer (NonEmptyText): The candidate's answer to the question.
+        feedback (InterviewFeedback): Feedback on the candidate's answer.
+        cost_usd (float | None): Total OpenRouter cost in USD for generating and evaluating this turn; null when unknown.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
