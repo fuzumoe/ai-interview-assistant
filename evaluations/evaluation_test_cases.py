@@ -31,7 +31,7 @@ TaskName = Literal["generate_question", "evaluate_answer"]
 @dataclass(frozen=True)
 class EvaluationScenario:
     """Represents an evaluation scenario for the AI interview assistant.
-    Args:
+    Attributes:
         scenario_id: Unique identifier for the evaluation scenario.
         task: The task to be performed in this scenario.
         config: The interview configuration for this scenario.
@@ -63,6 +63,7 @@ class EvaluationScenario:
 
     def input_text(self) -> str:
         """Returns the full input text for this scenario.
+        e.g., task, role, seniority, skills, interview focus, difficulty, question, and answer.
 
         Returns:
             The full input text as a string.
@@ -83,6 +84,7 @@ class EvaluationScenario:
 
     def redactions(self) -> tuple[str, ...]:
         """Returns the text elements that should be redacted from the input.
+        e.g., job title, skills, job description, interview question, and candidate answer.
 
         Returns:
             A tuple of text elements to be redacted.
@@ -105,6 +107,7 @@ def _config(
     difficulty: Difficulty,
 ) -> InterviewConfig:
     """Helper function to create an InterviewConfig with the given parameters.
+    e.g., job title, seniority, skills, interview focus, and difficulty.
 
     Args:
         seniority: The seniority level for the interview configuration.
@@ -132,6 +135,7 @@ def _question(
     expected_concepts: list[str],
 ) -> InterviewQuestion:
     """Helper function to create an InterviewQuestion with the given parameters.
+    e.g., text, category, difficulty, and expected concepts.
 
     Args:
         text: The text of the interview question.
@@ -166,6 +170,9 @@ ACID_QUESTION = _question(
         "Durability",
     ],
 )
+""" INDEPOTENCY_QUESTION: Predefined question about making an API operation idempotent.
+e.g., "How would you make an API operation idempotent?" with category "API design", difficulty "Hard", and expected concepts ["idempotency keys", "duplicate request handling"].
+"""
 IDEMPOTENCY_QUESTION = _question(
     "How would you make an API operation idempotent?",
     category="API design",
