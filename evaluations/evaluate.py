@@ -409,7 +409,7 @@ def _judge_argument(value: str) -> str:
 
 
 def _git_revision() -> str | None:
-    """Retrieves the current Git revision hash.
+    """Retrieves the current Git revision hash. to be used for reproducibility and traceability of the evaluation run.
 
     Returns:
         The Git commit hash as a string if available, otherwise None.
