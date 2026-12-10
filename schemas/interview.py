@@ -29,7 +29,12 @@ Personality = Literal[
 NonEmptyText = Annotated[str, Field(min_length=1)]
 
 type ApprovedModel = Literal[
-    "openai/gpt-6-luna", "anthropic/claude-sonnet-5.5", "openai/gpt-6.1-sol"
+    "openai/gpt-6-luna",
+    "anthropic/claude-sonnet-5.5",
+    "openai/gpt-6.1-sol",
+    "anthropic/claude-sonnet-5.5",
+    "openai/gpt-6.1-sol",
+    "anthropic/claude-instant-5.5",
 ]
 type Effort = Literal["none", "minimal", "low", "medium", "high", "xhigh"]
 type InterviewType = Literal[
