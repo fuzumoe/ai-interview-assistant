@@ -122,6 +122,9 @@ def make_metric(
         A metric object corresponding to the given name.
     """
     if name == ANSWER_RELEVANCY:
+        """AnswerRelevancyMetric is a specialized metric for evaluating the relevancy of answers.
+        It takes a threshold, model, and options for including reasoning and asynchronous operation.
+        """
         return AnswerRelevancyMetric(
             threshold=THRESHOLDS[name],
             model=judge,
@@ -163,6 +166,11 @@ class Usage:
         request: Records an API request attempt and updates usage statistics.
         totals: Returns a dictionary of the total usage statistics.
         response: Updates usage statistics based on the response from an API request.
+
+    References:
+        OpenRouter Usage Accounting, the usage object (prompt_tokens, completion_tokens, cost)
+        returned with every Chat Completions response:
+        https://openrouter.ai/docs/cookbook/administration/usage-accounting
     """
 
     attempts: int = 0
@@ -352,7 +360,9 @@ def open_judge(
             The concrete gateway returns SDK clients; its abstract base annotates an LLM.
             Args:
                 async_mode: If True, returns the asynchronous client; otherwise, returns the synchronous client.
-
+                api_key: The API key for authenticating with the OpenRouter service.
+                base_url: The base URL for the OpenRouter service.
+                temperature: The temperature setting for the model.
             Returns:
                 An OpenAI or AsyncOpenAI client instance.
             """
